@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrackLive</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b1220;color:#e8eef7;margin:0;padding:16px}
+h1{font-size:22px;margin:0 0 4px}.sub{color:#93a4bb;font-size:13px;margin-bottom:14px}
+input,button{font-size:16px;padding:10px;border-radius:10px;border:1px solid #2a3a55;background:#13203a;color:#fff}
+button{background:#1d6f4a;border:none}
+.track{position:relative;margin:24px 0 24px 90px;border-left:4px solid #33465f;min-height:70vh}
+.station{position:absolute;left:-96px;width:84px;text-align:right;font-size:11px;color:#93a4bb;transform:translateY(-50%)}
+.train{position:absolute;left:14px;transform:translateY(-50%);background:#16263f;border:1px solid #2a3a55;
+ border-radius:12px;padding:7px 10px;font-size:13px;white-space:nowrap}
+.my{border-color:#2ecc71;background:#0f2e1f}.ahead{border-color:#3b82f6}.behind{border-color:#f59e0b}.crossing{border-color:#ec4899;left:170px}
+.legend span{margin-right:12px;font-size:12px}
+</style></head><body>
+<h1>TrackLive</h1><div class="sub" id="sub">Ernakulam Town - Kollam, one screen: ahead, behind, crossing</div>
+<input id="train" value="66321" inputmode="numeric" size="8">
+<button onclick="load()">Track</button>
+<div class="legend" style="margin-top:10px">
+<span style="color:#2ecc71">● My train</span><span style="color:#3b82f6">● Ahead</span>
+<span style="color:#f59e0b">● Behind</span><span style="color:#ec4899">● Crossing</span></div>
+<div class="track" id="track"></div>
+<script>
+async function load(){
+  const no=document.getElementById('train').value.trim();
+  const r=await fetch('/api/section?train='+encodeURIComponent(no));
+  const d=await r.json();
+  const el=document.getElementById('track'); el.innerHTML='';
+  if(d.error){document.getElementById('sub').textContent='Error: '+d.error;return;}
+  document.getElementById('sub').textContent='Updated '+new Date(d.updated_at).toLocaleTimeString()+' - tap Track to refresh';
+  const max=156;
+  d.stations.forEach(s=>{const div=document.createElement('div');div.className='station';
+    div.style.top=(s.km/max*100)+'%';div.textContent=s.name;el.appendChild(div);});
+  d.trains.forEach(t=>{const div=document.createElement('div');
+    div.className='train '+(t.relation||'');div.style.top=(t.km/max*100)+'%';
+    div.textContent=`${t.number} ${t.name} · ${t.at}${t.delay?' · +'+t.delay+'m':''}${t.gap_km!==undefined&&t.relation!=='my'?' · '+t.gap_km+' km':''}`;
+    el.appendChild(div);});
+}
+load(); setInterval(load,60000);
+</script></body></html>
