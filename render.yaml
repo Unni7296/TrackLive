@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: tracklive
+    runtime: node
+    plan: free
+    buildCommand: ""
+    startCommand: node server.js
+    envVars:
+      - key: RAILCORE_KEY
+        sync: false
