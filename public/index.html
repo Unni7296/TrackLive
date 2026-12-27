@@ -16,8 +16,8 @@ button{background:#1d6f4a;border:none}
 .my{border-color:#2ecc71;background:#0f2e1f}.ahead{border-color:#3b82f6}.behind{border-color:#f59e0b}.crossing{border-color:#ec4899;left:170px}
 .legend span{margin-right:12px;font-size:12px}
 </style></head><body>
-<h1>TrackLive</h1><div class="sub" id="sub">Ernakulam Town - Kollam, one screen: ahead, behind, crossing</div>
-<input id="train" value="66321" inputmode="numeric" size="8">
+<h1>TrackLive</h1><div class="sub" id="sub">All India: enter any train number - ahead, behind, crossing on one screen</div>
+<input id="train" value="16346" placeholder="Train no" inputmode="numeric" size="8">
 <button onclick="load()">Track</button>
 <div class="legend" style="margin-top:10px">
 <span style="color:#2ecc71">● My train</span><span style="color:#3b82f6">● Ahead</span>
@@ -26,18 +26,24 @@ button{background:#1d6f4a;border:none}
 <script>
 async function load(){
   const no=document.getElementById('train').value.trim();
-  const r=await fetch('/api/section?train='+encodeURIComponent(no));
+  const r=await fetch('/api/track?train='+encodeURIComponent(no));
   const d=await r.json();
   const el=document.getElementById('track'); el.innerHTML='';
   if(d.error){document.getElementById('sub').textContent='Error: '+d.error;return;}
-  document.getElementById('sub').textContent='Updated '+new Date(d.updated_at).toLocaleTimeString()+' - tap Track to refresh';
-  const max=156;
-  d.stations.forEach(s=>{const div=document.createElement('div');div.className='station';
-    div.style.top=(s.km/max*100)+'%';div.textContent=s.name;el.appendChild(div);});
-  d.trains.forEach(t=>{const div=document.createElement('div');
-    div.className='train '+(t.relation||'');div.style.top=(t.km/max*100)+'%';
-    div.textContent=`${t.number} ${t.name} · ${t.at}${t.delay?' · +'+t.delay+'m':''}${t.gap_km!==undefined&&t.relation!=='my'?' · '+t.gap_km+' km':''}`;
+  const m=d.my_train;
+  document.getElementById('sub').textContent=`${m.number} ${m.name} · ${m.at||''} · ${m.delay>0?m.delay+' min late':'on time'}${m.next?' · next '+m.next:''} · updated `+new Date(d.updated_at).toLocaleTimeString();
+  const lo=Math.max(0,m.km-120), hi=Math.min(m.total_km||m.km+120,m.km+120), span=Math.max(hi-lo,1);
+  const pos=km=>((km-lo)/span*100)+'%';
+  d.route.filter(s=>s.km>=lo&&s.km<=hi).forEach(s=>{const div=document.createElement('div');div.className='station';
+    div.style.top=pos(s.km);div.textContent=s.name;el.appendChild(div);});
+  const mine=document.createElement('div');mine.className='train my';mine.style.top=pos(m.km);
+  mine.textContent=`${m.number} ${m.name} · YOU`;el.appendChild(mine);
+  d.trains.filter(t=>t.km>=lo&&t.km<=hi).forEach(t=>{const div=document.createElement('div');
+    div.className='train '+(t.relation||'');div.style.top=pos(t.km);
+    div.textContent=`${t.number} ${t.name} · ${t.at}${t.delay?' · +'+t.delay+'m':''} · ${t.gap_km} km`;
     el.appendChild(div);});
+  const note=document.createElement('div');note.style.cssText='color:#93a4bb;font-size:11px;margin-top:16px';
+  note.textContent=d.disclaimer;document.body.appendChild(note);
 }
 load(); setInterval(load,60000);
 if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');

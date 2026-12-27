@@ -77,9 +77,70 @@ async function section(myTrain){
            my_train:mine, trains, updated_at:new Date().toISOString() };
 }
 
+
+async function trainLive(num){
+  const key='train:'+num, hit=cache.get(key);
+  if(hit && Date.now()-hit.at<60000) return hit.data;
+  const ist=new Date(Date.now()+5.5*3600*1000);
+  for(let back=0;back<2;back++){
+    const d=new Date(ist-back*86400000).toISOString().slice(0,10);
+    const r=await fetch(`https://ir.railcore.tech/v1/trains/${num}/live?date=${d}`,{headers:{'X-RailCore-Key':KEY,'Accept':'application/json','User-Agent':'TrackLive/0.1'}});
+    if(r.ok){ const data=(await r.json()).data;
+      if(data && data.stations && data.stations.length && data.status!=='NOT_STARTED'){ cache.set(key,{at:Date.now(),data}); return data; }
+      if(back===1 && data){ cache.set(key,{at:Date.now(),data}); return data; }
+    }
+  }
+  throw new Error('Train not found or not running today');
+}
+
+async function track(num){
+  if(!KEY) throw new Error('RAILCORE_KEY not set on server');
+  const me=await trainLive(num);
+  const route=me.stations.filter(s=>s.is_stopping!==false);
+  const idx=Object.fromEntries(route.map((s,i)=>[s.station_code,i]));
+  const kmOf=Object.fromEntries(route.map(s=>[s.station_code,s.distance_km]));
+  const myKm=me.distance_covered_km??0;
+  const nextI=route.findIndex(s=>!s.has_departed);
+  const around=[nextI-1,nextI,nextI+1,nextI+2].filter(i=>i>=0&&i<route.length);
+  const codes=[...new Set(around.map(i=>route[i].station_code))];
+  const boards=await Promise.all(codes.map(c=>board(c).catch(()=>[])));
+  const seen=new Map(); boards.flat().forEach(x=>{ if(x.train_number!==num) seen.set(x.train_number,x); });
+  const trains=[];
+  for(const x of seen.values()){
+    if(x.status==='NOT_STARTED') continue;
+    const cur=idx[x.current_station_code];
+    if(cur===undefined) continue;
+    const src=idx[x.source_station_code], dst=idx[x.destination_station_code];
+    let same;
+    if(src!==undefined&&dst!==undefined) same=dst>src;
+    else if(dst!==undefined) same=dst>cur;
+    else if(src!==undefined) same=cur>src;
+    else continue;
+    const km=kmOf[x.current_station_code];
+    if(Math.abs(km-myKm)>250) continue;
+    trains.push({number:x.train_number,name:x.extended_train_name||x.train_name,from:x.source_station_code,to:x.destination_station_code,
+      at:x.current_station_code,km:Math.round(km),gap_km:Math.round(Math.abs(km-myKm)),delay:x.arrival_delay_minutes??0,
+      platform:x.platform_number||null,status:x.status,eta:x.estimated_arrival||null,
+      relation:!same?'crossing':(km>myKm?'ahead':'behind')});
+  }
+  trains.sort((a,b)=>a.gap_km-b.gap_km);
+  return {my_train:{number:me.train_number,name:me.train_name,status:me.status,delay:me.delay_minutes,
+      at:me.current_station_name,next:me.next_stop?me.next_stop.station_name:null,km:Math.round(myKm),
+      total_km:me.total_distance_km,speed:me.speed_kmph,eta_destination:me.eta_destination_at},
+    route:route.map(s=>({code:s.station_code,name:s.station_name,km:s.distance_km,departed:!!s.has_departed})),
+    trains:trains.slice(0,40),updated_at:new Date().toISOString(),
+    disclaimer:'Live times are estimates. Not affiliated with Indian Railways or IRCTC. Please confirm at the station.'};
+}
+
 const server = http.createServer(async (req,res)=>{
   const url = new URL(req.url,'http://x');
   if(url.pathname==='/icon-512.png'||url.pathname==='/icon-192.png'){ res.writeHead(200,{'Content-Type':'image/png'}); res.end(Buffer.from(url.pathname.includes('512')?ICON512:ICON192,'base64')); return; }
+  if(url.pathname==='/api/track'){
+    try{ const data=await track((url.searchParams.get('train')||'').replace(/\D/g,''));
+      res.writeHead(200,{'Content-Type':'application/json'}); res.end(JSON.stringify(data));
+    }catch(e){ res.writeHead(500,{'Content-Type':'application/json'}); res.end(JSON.stringify({error:e.message})); }
+    return;
+  }
   if(url.pathname==='/api/section'){
     try{
       const data = await section(url.searchParams.get('train')||'66321');
