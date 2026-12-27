@@ -1,6 +1,9 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TrackLive</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0b1220">
+<link rel="icon" href="/icon-192.png">
 <style>
 body{font-family:system-ui,sans-serif;background:#0b1220;color:#e8eef7;margin:0;padding:16px}
 h1{font-size:22px;margin:0 0 4px}.sub{color:#93a4bb;font-size:13px;margin-bottom:14px}
@@ -37,4 +40,5 @@ async function load(){
     el.appendChild(div);});
 }
 load(); setInterval(load,60000);
+if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
 </script></body></html>

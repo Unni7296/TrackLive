@@ -86,7 +86,7 @@ const server = http.createServer(async (req,res)=>{
   }
   const file = url.pathname==='/'?'index.html':url.pathname.slice(1);
   const full = path.join(__dirname,'public',file);
-  if(fs.existsSync(full)){ res.writeHead(200,{'Content-Type':'text/html'}); res.end(fs.readFileSync(full)); }
+  if(fs.existsSync(full)){ const types={'.html':'text/html','.json':'application/json','.js':'text/javascript','.png':'image/png','.svg':'image/svg+xml'}; res.writeHead(200,{'Content-Type':types[path.extname(full)]||'application/octet-stream'}); res.end(fs.readFileSync(full)); }
   else { res.writeHead(404); res.end('Not found'); }
 });
 server.listen(PORT,()=>console.log(`TrackLive on http://localhost:${PORT}`));
