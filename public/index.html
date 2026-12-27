@@ -22,6 +22,12 @@ button{background:#1d6f4a;border:none}
 <div class="legend" style="margin-top:10px">
 <span style="color:#2ecc71">● My train</span><span style="color:#3b82f6">● Ahead</span>
 <span style="color:#f59e0b">● Behind</span><span style="color:#ec4899">● Crossing</span></div>
+<div style="margin-top:22px;border-top:1px solid #2a3a55;padding-top:16px">
+<h2 style="font-size:17px;margin:0 0 8px">Trains between two stations</h2>
+<input id="from" value="QLN" size="6" style="text-transform:uppercase"> →
+<input id="to" value="ERN" size="6" style="text-transform:uppercase">
+<button onclick="between()">Show trains</button>
+<div id="between" style="margin-top:12px"></div></div>
 <div class="track" id="track"></div>
 <script>
 async function load(){
@@ -44,6 +50,16 @@ async function load(){
     el.appendChild(div);});
   const note=document.createElement('div');note.style.cssText='color:#93a4bb;font-size:11px;margin-top:16px';
   note.textContent=d.disclaimer;document.body.appendChild(note);
+}
+async function between(){
+  const f=document.getElementById('from').value.trim().toUpperCase(), t=document.getElementById('to').value.trim().toUpperCase();
+  const el=document.getElementById('between'); el.textContent='Loading…';
+  const r=await fetch(`/api/between?from=${f}&to=${t}`); const d=await r.json();
+  if(d.error){el.textContent='Error: '+d.error;return;}
+  if(!d.trains.length){el.textContent='No running trains found between '+f+' and '+t+' right now.';return;}
+  el.innerHTML=d.trains.map(x=>`<div style="background:#16263f;border:1px solid #2a3a55;border-radius:12px;padding:10px;margin:8px 0">
+    <b>${x.number} ${x.name}</b><br><span style="color:#93a4bb;font-size:13px">Now at ${x.at} · ${x.status}${x.delay?' · +'+x.delay+'m late':''}<br>
+    ${f} ${new Date(x.eta_from).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})} → ${t} ${new Date(x.eta_to).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}${x.platform&&x.platform!=='0'?' · Platform '+x.platform:''}</span></div>`).join('');
 }
 load(); setInterval(load,60000);
 if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');

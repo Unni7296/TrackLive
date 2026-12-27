@@ -132,9 +132,37 @@ async function track(num){
     disclaimer:'Live times are estimates. Not affiliated with Indian Railways or IRCTC. Please confirm at the station.'};
 }
 
+
+async function between(from,to){
+  if(!KEY) throw new Error('RAILCORE_KEY not set on server');
+  const [a,b]=await Promise.all([board(from),board(to)]);
+  const atB=new Map(b.map(x=>[x.train_number,x]));
+  const trains=[];
+  for(const x of a){
+    const y=atB.get(x.train_number); if(!y) continue;
+    if(x.status==='NOT_STARTED') continue;
+    // Direction from -> to: train reaches 'to' after 'from' in its schedule
+    const tFrom=x.estimated_arrival||x.estimated_departure, tTo=y.estimated_arrival||y.estimated_departure;
+    if(!tFrom||!tTo||new Date(tTo)<=new Date(tFrom)) continue;
+    trains.push({number:x.train_number,name:x.extended_train_name||x.train_name,
+      from:x.source_station_code,to:x.destination_station_code,at:x.current_station_code,
+      status:x.status,delay:x.arrival_delay_minutes??0,platform:y.platform_number||null,
+      eta_from:tFrom,eta_to:tTo,reported:x.last_reported_at||null});
+  }
+  trains.sort((p,q)=>new Date(p.eta_to)-new Date(q.eta_to));
+  return {from,to,trains,updated_at:new Date().toISOString(),
+    disclaimer:'Live times are estimates. Not affiliated with Indian Railways or IRCTC. Please confirm at the station.'};
+}
+
 const server = http.createServer(async (req,res)=>{
   const url = new URL(req.url,'http://x');
   if(url.pathname==='/icon-512.png'||url.pathname==='/icon-192.png'){ res.writeHead(200,{'Content-Type':'image/png'}); res.end(Buffer.from(url.pathname.includes('512')?ICON512:ICON192,'base64')); return; }
+  if(url.pathname==='/api/between'){
+    try{ const data=await between((url.searchParams.get('from')||'').toUpperCase().replace(/[^A-Z]/g,''),(url.searchParams.get('to')||'').toUpperCase().replace(/[^A-Z]/g,''));
+      res.writeHead(200,{'Content-Type':'application/json'}); res.end(JSON.stringify(data));
+    }catch(e){ res.writeHead(500,{'Content-Type':'application/json'}); res.end(JSON.stringify({error:e.message})); }
+    return;
+  }
   if(url.pathname==='/api/track'){
     try{ const data=await track((url.searchParams.get('train')||'').replace(/\D/g,''));
       res.writeHead(200,{'Content-Type':'application/json'}); res.end(JSON.stringify(data));
